@@ -331,7 +331,6 @@ func _monster(mon: Dictionary) -> void:
 		_action(text, func(): return Garden.train(s, mon, drill_id, Game.rng), grid, not can)
 	_action("Feed (%d food left)" % s["food"], func(): return Garden.feed(s, mon, Game.rng), grid, mon["fed_today"] or s["food"] <= 0)
 	_action("Play", func(): return Garden.play(s, mon), grid, not can)
-	_action("Rest", func(): return Garden.rest(s, mon), grid, mon["ap"] < 1)
 	_action("Forage", func(): return Garden.forage(s, mon, Game.rng), grid, not can)
 	for event in Data.EVENTS:
 		_action("Spar: %s" % Data.EVENTS[event]["name"], _spar.bind(mon, event), grid, not can)
@@ -743,7 +742,6 @@ func _smoke() -> void:
 	for i in 12:
 		for k in 2:
 			Garden.train(s, mon, "sprint_track", Game.rng)
-		Garden.rest(s, mon)
 		Garden.end_day(s, Game.rng)
 	s["jelly"] = 1
 	go("monster", mon["id"])

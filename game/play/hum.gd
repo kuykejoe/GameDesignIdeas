@@ -1,6 +1,6 @@
 class_name HumGame
 extends Control
-## Kazoo Choir playback (Daily Fair). Hold anywhere to raise the monster's
+## Ocarina Choir playback (Daily Fair). Hold anywhere to raise the monster's
 ## note and let go to lower it, following the choir's ribbon; HumSim holds
 ## the rules.
 
@@ -79,9 +79,11 @@ func _process(d: float) -> void:
 		if auto:
 			holding = sim.bot_hold(0.0)
 		sim.step(d, holding)
-		# The choir hums its note and the monster buzzes its own on top.
-		Sfx.hum("choir", sim.target_at(sim.time), 0.8)
-		Sfx.hum("kazoo", sim.pitch, 1.0 if sim.tuned else 0.6)
+		# The choir holds its note and the monster plays its own on top. In tune,
+		# the two are pulled together so they blend instead of grating.
+		var target := sim.target_at(sim.time)
+		Sfx.hum("choir", target, 0.8)
+		Sfx.hum("ocarina", lerpf(sim.pitch, target, 0.8) if sim.tuned else sim.pitch, 1.0 if sim.tuned else 0.55)
 		if sim.tuned and fmod(t, 0.25) < d:
 			notes.append({"pos": Vector2(_now_x(), _y(sim.pitch)), "t": 1.0, "color": Data.PALETTES[randi() % Data.PALETTES.size()]})
 		if sim.finished:
@@ -126,7 +128,7 @@ func _draw() -> void:
 		draw_circle(c, 15.0, choir[i % choir.size()].darkened(0.25))
 		draw_circle(c + Vector2(-5, -3), 2.0, Art.INK)
 		draw_circle(c + Vector2(5, -3), 2.0, Art.INK)
-		draw_line(c + Vector2(-2, 5), c + Vector2(12, 3), Color(1.0, 0.8, 0.25), 4.0)
+		Art.blob(self, c + Vector2(7, 6), 7.0, 4.5, Color(0.85, 0.5, 0.3), 0.0, TAU, 1.5)
 	# The choir's note: a ribbon scrolling toward the "now" line.
 	var upper := PackedVector2Array()
 	var lower := PackedVector2Array()
@@ -145,9 +147,14 @@ func _draw() -> void:
 	# The soloist, its note, and the notes it has sung.
 	var foot := Vector2(_now_x(), ground + 10.0)
 	var humming := countdown <= 0.0 and not over
-	Art.monster(self, foot, 1.4, Monsters.look(mon), {"t": t, "facing": 1.0, "mouth": "open" if humming and holding else "", "squash": 1.0 + (0.06 * sin(t * 30.0) if humming and holding else 0.0), "sleep": over})
-	draw_line(foot + Vector2(18, -52), foot + Vector2(48, -58), Color(1.0, 0.8, 0.25), 7.0)
-	draw_line(foot + Vector2(18, -52), foot + Vector2(48, -58), Art.INK, 1.5)
+	Art.monster(self, foot, 1.4, Monsters.look(mon), {"t": t, "facing": 1.0, "mouth": "open" if humming and holding else "", "squash": 1.0 + (0.03 * sin(t * 8.0) if humming and holding else 0.0), "sleep": over})
+	# The ocarina: a clay body with a mouthpiece and finger holes.
+	var clay := Color(0.85, 0.5, 0.3)
+	draw_line(foot + Vector2(18, -52), foot + Vector2(30, -50), Art.INK, 9.0)
+	draw_line(foot + Vector2(19, -52), foot + Vector2(30, -50), clay, 5.0)
+	Art.blob(self, foot + Vector2(40, -46), 17.0, 11.0, clay)
+	for hole: Vector2 in [Vector2(34, -49), Vector2(41, -50), Vector2(48, -47)]:
+		draw_circle(foot + hole, 2.0, Art.INK)
 	for n in notes:
 		var col: Color = n["color"]
 		col.a = clampf(n["t"], 0.0, 1.0)
@@ -167,7 +174,7 @@ func _draw() -> void:
 	Art.text(self, Vector2(meter.get_center().x + 12.0, meter.position.y - 10.0), "Breath", 12, Color.WHITE, true, Art.INK)
 	# Header: seconds in tune against the two targets.
 	draw_rect(Rect2(0, 0, size.x, 118), Themes.color("menus", "bar"))
-	Art.text(self, Vector2(size.x / 2.0, 34), "Daily Fair: Kazoo Choir", 20, Themes.color("menus", "text"))
+	Art.text(self, Vector2(size.x / 2.0, 34), "Daily Fair: Ocarina Choir", 20, Themes.color("menus", "text"))
 	var bar := Rect2(40, 54, size.x - 80.0, 18)
 	var top := float(Data.HUM_GOLD) * 1.25
 	draw_rect(bar, Themes.color("menus", "score"))
@@ -185,4 +192,4 @@ func _draw() -> void:
 		Art.text(self, Vector2(size.x / 2.0, _top() + 10.0), "%s RESULT!" % Data.FAIR_RESULTS[tier].to_upper(), 38, Color(1.0, 0.9, 0.3) if tier > 0 else Color.WHITE, true, Art.INK)
 		Art.text(self, Vector2(size.x / 2.0, _top() + 48.0), "Out of breath after %d seconds in tune" % sim.score(), 16, Color.WHITE, true, Art.INK)
 	if not over:
-		Art.text(self, Vector2(size.x / 2.0, size.y - (24.0 if ScreenSize.short(size.y) else 60.0)), "Hold to hum higher, let go to hum lower", 15, Color.WHITE, true, Art.INK)
+		Art.text(self, Vector2(size.x / 2.0, size.y - (24.0 if ScreenSize.short(size.y) else 60.0)), "Hold to play higher, let go to play lower", 15, Color.WHITE, true, Art.INK)

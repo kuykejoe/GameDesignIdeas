@@ -4,7 +4,7 @@ extends Node2D
 
 var mon: Dictionary
 var bounds := Rect2()
-var state := "idle"  # idle, walk, held, busy
+var state := "idle"  # idle, walk, held, busy, to_bed, bed, bin
 var t := 0.0
 var timer := 1.0
 var target := Vector2.ZERO
@@ -22,6 +22,8 @@ var anchor := Vector2.ZERO
 var on_done := Callable()
 var selected := false
 var gag := 0.0
+var bed := Vector2.ZERO  # where it sleeps
+var awake := 0.0  # seconds it stays up after being woken
 
 
 func _init(m: Dictionary, at: Vector2, area: Rect2) -> void:
@@ -59,8 +61,25 @@ func busy(kind: String, at: Vector2, secs: float, done := Callable()) -> void:
 	on_done = done
 
 
+## Tucked in: out of sight and out of reach until it can act again.
+func tuck_in() -> void:
+	state = "bed"
+	position = bed
+	visible = false
+
+
+func get_up(secs := 0.0) -> void:
+	awake = secs
+	state = "idle"
+	timer = 0.6
+	position = bed.move_toward(bounds.get_center(), 70.0)
+	visible = true
+	hop(200.0)
+
+
 func _process(d: float) -> void:
 	t += d
+	awake = maxf(0.0, awake - d)
 	if lift > 0.0 or vy > 0.0:
 		lift += vy * d
 		vy -= 700.0 * d
@@ -80,9 +99,12 @@ func _process(d: float) -> void:
 		"idle":
 			timer -= d
 			if timer <= 0.0:
-				if mon["injured_days"] > 0 or mon["fatigue"] >= 80:
+				if Garden.needs_bed(mon) and awake <= 0.0:
+					state = "to_bed"
+					say("zz", 2.0)
+				elif mon["fatigue"] >= 80:
 					timer = 2.5
-					say("zz" if mon["injured_days"] > 0 else "sweat", 2.0)
+					say("sweat", 2.0)
 				elif randf() < 0.2:
 					gag = 2.0
 					timer = 2.4
@@ -99,6 +121,19 @@ func _process(d: float) -> void:
 				position += to.normalized() * pace * d
 				if absf(to.x) > 1.0:
 					facing = signf(to.x)
+		"to_bed":
+			var way := bed - position
+			if not Garden.needs_bed(mon):
+				state = "idle"
+			elif way.length() < 6.0:
+				tuck_in()
+			else:
+				position += way.normalized() * minf(way.length(), 110.0 * d)
+				if absf(way.x) > 1.0:
+					facing = signf(way.x)
+		"bed":
+			if not Garden.needs_bed(mon):
+				get_up()
 		"busy":
 			busy_t -= d
 			match busy_kind:
@@ -125,11 +160,10 @@ func _draw() -> void:
 	var look := Monsters.look(mon)
 	var hatchling: bool = mon["stage"] == "hatchling"
 	var head := -66.0 * (0.66 if hatchling else 1.0) * float(mon["size"])
-	var resting := state == "busy" and busy_kind == "rest"
 	var pose := {
 		"t": t, "facing": facing, "lift": lift, "squash": squash, "blink": blink > 0.0,
-		"walk": 1.0 if state == "walk" or state == "held" or (state == "busy" and busy_kind == "train") else 0.0,
-		"sleep": resting or mon["injured_days"] > 0,
+		"walk": 1.0 if state == "walk" or state == "to_bed" or state == "held" or (state == "busy" and busy_kind == "train") else 0.0,
+		"sleep": mon["injured_days"] > 0,
 		"mouth": "open" if state == "busy" and busy_kind == "eat" and fmod(t, 0.3) < 0.15 else "",
 	}
 	if state == "held":

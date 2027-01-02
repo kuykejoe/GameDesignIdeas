@@ -1,7 +1,7 @@
 class_name WobbleSim
 extends RefCounted
 ## Egg Wobble (Daily Fair). An egg sits on the monster's head and tips further
-## the more it leans; gusts knock it about. The player shuffles the monster
+## the more it leans; gusts nudge it. The player shuffles the monster
 ## under the egg to keep it up. tilt runs -1..1 and the egg drops at either end.
 ## Each egg gets harder to hold the longer it stays up, so every egg drops in
 ## the end. You get WOBBLE_EGGS eggs and the score is the total seconds they
@@ -21,7 +21,7 @@ var tilt := 0.0
 var spin := 0.0
 var eggs_left := 0
 var pause := 0.0
-var next_gust := 1.2
+var next_gust := 2.5
 var finished := false
 
 
@@ -55,8 +55,8 @@ func step(dt: float, lean: float) -> Array:
 		age += dt
 		if time >= next_gust:
 			var dir := 1.0 if rng.randf() < 0.5 else -1.0
-			spin += dir * (0.5 + Data.WOBBLE_GUST_RAMP * age) * calm
-			next_gust = time + rng.randf_range(0.8, 1.6)
+			spin += dir * (Data.WOBBLE_GUST + Data.WOBBLE_GUST_RAMP * age) * calm
+			next_gust = time + rng.randf_range(Data.WOBBLE_GUST_EVERY[0], Data.WOBBLE_GUST_EVERY[1])
 			events.append({"type": "gust", "dir": dir})
 		spin += ((2.5 + Data.WOBBLE_TIP_RAMP * age) * calm * tilt - PUSH * clampf(lean, -1.0, 1.0)) * dt
 		spin *= exp(-DAMP * dt)
@@ -69,7 +69,7 @@ func step(dt: float, lean: float) -> Array:
 			spin = 0.0
 			age = 0.0
 			pause = RESET
-			next_gust = time + RESET + 1.0
+			next_gust = time + RESET + 2.5
 	if eggs_left <= 0:
 		finished = true
 	return events

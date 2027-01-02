@@ -36,13 +36,13 @@ const PROPS := {
 	"gate": [Vector2(452, 372), 52.0, "Cup gate", "Drag a monster here to enter its next cup."],
 	"hut": [Vector2(100, 402), 40.0, "Sanctuary", ""],
 	"cart": [Vector2(212, 392), 46.0, "Market", ""],
-	"tent": [Vector2(338, 392), 46.0, "Daily Fair", "Drag a monster here to play today's fair game for a prize."],
+	"tent": [Vector2(338, 392), 46.0, "Daily Fair", "Drag a monster here to play today's fair game for a prize. Each one gets a go a day."],
 	"heavy_bag": [Vector2(62, 512), 44.0, "Heavy bag", "Trains Power, and a little Stamina."],
 	"long_haul": [Vector2(62, 608), 44.0, "Long haul", "Trains Stamina, and a little Power."],
 	"puzzle_box": [Vector2(62, 700), 44.0, "Puzzle box", "Trains Wits, and a little Agility."],
 	"hop_course": [Vector2(478, 500), 44.0, "Hop course", "Trains Agility, and a little Speed."],
 	"sprint_track": [Vector2(478, 600), 44.0, "Sprint track", "Trains Speed, and a little Stamina."],
-	"bed": [Vector2(478, 700), 44.0, "Nap spot", "Rest here to clear Fatigue."],
+	"bed": [Vector2(478, 700), 44.0, "Bed", ""],
 	"bush": [Vector2(160, 768), 44.0, "Forage bush", "Forage here for food, coins and sometimes an egg."],
 	"nest": [Vector2(270, 772), 44.0, "Nest", ""],
 	"pot": [Vector2(385, 768), 44.0, "Fusion bin", "Drop two monsters in to fuse them into one egg."],
@@ -85,6 +85,7 @@ var stance_choice := ""
 var jelly_choice := false
 var fuse_cat := 0
 var dig_pop := {}  # Heap Dig: mound index -> time it was dug, for the pop
+const NOTE_MAX := 24
 const DIG_CELL := Vector2(140, 104)
 
 
@@ -239,6 +240,7 @@ func _layout() -> void:
 			node.position = Vector2(W / 2.0, 600.0 * KY) if node.id == "starter" else prop_pos[node.id]
 		elif node is Creature:
 			node.bounds = FIELD
+			node.bed = prop_pos["bed"]
 			if compact or was_compact:
 				# The two arrangements don't line up, so keep its place in the field.
 				for at in ["position", "target", "anchor"]:
@@ -247,6 +249,8 @@ func _layout() -> void:
 				node.position *= grow
 				node.target *= grow
 				node.anchor *= grow
+			if node.state == "bed":
+				node.position = node.bed
 	if fit_modal.is_valid():
 		fit_modal.call()
 
@@ -270,6 +274,9 @@ func _sync() -> void:
 			if not creatures.has(m["id"]):
 				var at := FIELD.position + Vector2(randf() * FIELD.size.x, randf() * FIELD.size.y)
 				var c := Creature.new(m, at, FIELD)
+				c.bed = prop_pos["bed"]
+				if Garden.needs_bed(m):
+					c.tuck_in()
 				actors.add_child(c)
 				creatures[m["id"]] = c
 	for id in creatures.keys():
@@ -379,13 +386,15 @@ func _press(p: Vector2) -> void:
 
 
 func _move(p: Vector2) -> void:
-	if press_c != null and not dragging and p.distance_to(press_pos) > 10.0 and press_c.state != "busy":
+	if press_c != null and not dragging and p.distance_to(press_pos) > 10.0 and press_c.state != "busy" and press_c.mon["injured_days"] == 0:
 		dragging = true
 		press_c.state = "held"
 		_select(press_c)
 	if dragging:
 		press_c.position = p + Vector2(0, 24)
 		hover_prop = _prop_at(p)
+		if hover_prop == "bed":
+			hover_prop = ""
 
 
 func _release(p: Vector2) -> void:
@@ -411,7 +420,7 @@ func _release(p: Vector2) -> void:
 				_drop(c, prop)
 			elif other != null:
 				_drop_on(c, other)
-			if c.state != "busy":
+			if c.state != "busy" and c.state != "bin":
 				c.position = c.position.clamp(FIELD.position, FIELD.end)
 				c.hop(90.0)
 		else:
@@ -419,6 +428,8 @@ func _release(p: Vector2) -> void:
 			c.hop(140.0)
 			c.say("heart" if c.mon["mood"] >= 2 else "...")
 			_float(c.position + Vector2(0, -80), SQUEAKS.pick_random())
+			if c.mon["injured_days"] > 0:
+				_why_not(c)
 	elif press_prop != "":
 		if _prop_at(p) == press_prop:
 			_tap_prop(press_prop)
@@ -435,9 +446,9 @@ func _why_not(c: Creature) -> void:
 	var mon := c.mon
 	c.say("sweat")
 	if mon["injured_days"] > 0:
-		_toast("%s is injured for %d more days. Let it rest and end the day." % [mon["name"], mon["injured_days"]])
+		_toast("%s is injured and off to bed for %s." % [mon["name"], _more_days(mon["injured_days"])])
 	else:
-		_toast("%s is out of actions for today. Tap End day." % mon["name"])
+		_toast("%s is out of actions and off to bed. It gets up tomorrow." % mon["name"])
 
 
 func _give(c: Creature, item: String) -> void:
@@ -485,12 +496,7 @@ func _drop(c: Creature, prop: String) -> void:
 		var hurt: bool = mon["injured_days"] > 0
 		c.busy("train", at, 1.5, _float.bind(at + Vector2(0, -80), msg, WARN if hurt else GOOD))
 	elif prop == "bed":
-		if mon["ap"] < 1:
-			_why_not(c)
-			return
-		var msg := Garden.rest(s, mon)
-		c.say("zz", 1.8)
-		c.busy("rest", at, 1.8, _float.bind(at + Vector2(0, -80), msg, GOOD))
+		_toast("%s goes to bed by itself once it is out of actions. A night's sleep clears Fatigue." % mon["name"])
 	elif prop == "bush":
 		if not Garden.can_act(mon):
 			_why_not(c)
@@ -521,6 +527,7 @@ func _drop_on(c: Creature, other: Creature) -> void:
 func _pot_drop(c: Creature) -> void:
 	if pot_id == -1:
 		pot_id = c.mon["id"]
+		c.state = "bin"
 		c.visible = false
 		_toast("%s hops into the fusion bin. Drop in a second monster to see the odds, or tap the bin to let it out." % c.mon["name"], 6.0)
 	elif pot_id != c.mon["id"]:
@@ -532,6 +539,7 @@ func _pot_release() -> void:
 	if creatures.has(pot_id):
 		var c: Creature = creatures[pot_id]
 		c.visible = true
+		c.state = "idle"
 		c.position = prop_pos["pot"] + Vector2(0, -78)
 		c.hop(200.0)
 	pot_id = -1
@@ -548,10 +556,13 @@ func _tap_prop(prop: String) -> void:
 		"nest":
 			_tap_nest()
 		"tent":
-			if Fair.can_play(Game.state):
-				_toast("The Daily Fair is open: %s today. Drag a monster here to play. It costs no actions." % Data.FAIR_GAMES[Fair.today(Game.state)]["name"])
+			var waiting := Fair.waiting(Game.state).map(func(m): return m["name"])
+			if waiting.is_empty():
+				_toast("Everyone who can play the fair today has had a go. It changes games tomorrow.")
 			else:
-				_toast("The fair is packed up for today. It opens again tomorrow.")
+				_toast("The Daily Fair has %s today. Drag a monster here to play. It costs no actions. Still to play: %s." % [Data.FAIR_GAMES[Fair.today(Game.state)]["name"], ", ".join(waiting)], 6.0)
+		"bed":
+			_bed_panel()
 		"pot":
 			if pot_id != -1:
 				_pot_release()
@@ -739,7 +750,7 @@ func _paint_prop(ci: Prop, id: String) -> void:
 			ci.draw_rect(Rect2(-9, -26, 18, 26), Color(0.3, 0.22, 0.3))
 			ci.draw_line(Vector2(0, -78), Vector2(0, -96), Art.pen, 2.0)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(0, -96), Vector2(0, -86), Vector2(14.0 + sin(t * 4.0) * 2.0, -91)]), Color(1.0, 0.8, 0.25))
-			if s["starter_done"] and Fair.can_play(s):
+			if not Fair.waiting(s).is_empty():
 				var bob := absf(sin(t * 3.0)) * 6.0
 				ci.draw_circle(Vector2(30, -70.0 - bob), 11.0, Color(1.0, 0.85, 0.25))
 				ci.draw_arc(Vector2(30, -70.0 - bob), 11.0, 0.0, TAU, 20, Art.pen, 2.0, true)
@@ -772,9 +783,20 @@ func _paint_prop(ci: Prop, id: String) -> void:
 			ci.draw_line(Vector2(30, -22), Vector2(30, -62), Art.pen, 2.5)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(30, -62), Vector2(30, -46), Vector2(8.0 + sin(t * 4.0) * 3.0, -54)]), Color(0.9, 0.3, 0.3))
 		"bed":
-			Art.blob(ci, Vector2(0, -8), 34.0, 12.0, Themes.color("overworld", "bed"))
-			Art.blob(ci, Vector2(-16, -16), 13.0, 8.0, Color.WHITE)
-			Art.text(ci, Vector2(18.0, -28.0 - fmod(t, 2.0) * 8.0), "z", 14, Color(1, 1, 1, 0.8), true, Art.INK)
+			# One wide bed: sleepers' heads on the pillow, bodies under the blanket.
+			var sleepers := _in_bed()
+			ci.draw_rect(Rect2(-40, -40, 80, 34), wood)
+			ci.draw_rect(Rect2(-40, -40, 80, 34), Art.pen, false, 2.5)
+			Art.blob(ci, Vector2(0, -22), 34.0, 8.0, Color.WHITE)
+			for i in sleepers.size():
+				var x := (i - (sleepers.size() - 1) / 2.0) * minf(20.0, 54.0 / maxf(1.0, sleepers.size() - 1.0))
+				# Hatchlings are drawn bigger and higher up, or the blanket would hide them.
+				var small: bool = sleepers[i].mon["stage"] == "hatchling"
+				Art.monster(ci, Vector2(x, -12 if small else -8), 0.68 if small else 0.5, Monsters.look(sleepers[i].mon), {"t": t * 0.5 + i, "sleep": true})
+			ci.draw_rect(Rect2(-42, -17, 84, 17), Themes.color("overworld", "bed"))
+			ci.draw_rect(Rect2(-42, -17, 84, 17), Art.pen, false, 2.5)
+			if not sleepers.is_empty():
+				Art.text(ci, Vector2(26.0, -46.0 - fmod(t, 2.0) * 8.0), "z", 14, Color(1, 1, 1, 0.8), true, Art.INK)
 		"bush":
 			for o: Vector2 in [Vector2(-16, -16), Vector2(16, -16), Vector2(0, -30)]:
 				Art.blob(ci, o, 20.0, 18.0, Themes.color("overworld", "bush"))
@@ -831,6 +853,7 @@ func _paint_hud(ci: Painter) -> void:
 		return
 	var mon: Dictionary = creatures[selected_id].mon
 	Art.text(ci, Vector2(14, 820), mon["name"], 20, _ui(TEXT), false)
+	_draw_note(ci, mon, 24.0 + ThemeDB.fallback_font.get_string_size(mon["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x)
 	var retired: bool = mon["status"] == "retired"
 	Art.text(ci, Vector2(14, 838), "%s %s · %s · tap for details" % [_temper(mon), _family(mon), "Retired" if retired else mon["stage"].capitalize()], 12, _ui(DIM), false)
 	var y := 852.0
@@ -854,6 +877,23 @@ func _paint_hud(ci: Painter) -> void:
 	Art.text(ci, Vector2(215, 919), "%s · Bond: %s" % [Data.MOODS[mon["mood"]], BOND_WORDS[mini(4, int(mon["bond"] / 20.0))]], 12, _ui(TEXT), false)
 	var next := "Injured: %d days" % mon["injured_days"] if mon["injured_days"] > 0 else "Next: " + _tier_text(mon["tier"])
 	Art.text(ci, Vector2(215, 938), next, 12, _ui(WARN if mon["injured_days"] > 0 or Data.TIERS[mon["tier"]]["lethal"] else GOOD), false)
+
+
+## The player's own note, as a tag beside the name. It is cut short to fit.
+func _draw_note(ci: CanvasItem, mon: Dictionary, x: float) -> void:
+	var note: String = mon.get("note", "")
+	if note == "":
+		return
+	var font := ThemeDB.fallback_font
+	var room := FOOD_RECT.position.x - 26.0 - x
+	var width := func(s: String) -> float: return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	if width.call(note) > room:
+		while note != "" and width.call(note + "…") > room:
+			note = note.left(-1)
+		note += "…"
+	ci.draw_rect(Rect2(x, 803, width.call(note) + 14.0, 21), _ui("slot"))
+	ci.draw_rect(Rect2(x, 803, width.call(note) + 14.0, 21), _ui("slot_edge"), false, 1.5)
+	Art.text(ci, Vector2(x + 7.0, 818), note, 13, _ui(TEXT), false)
 
 
 func _draw_item(ci: CanvasItem, item: String, at: Vector2) -> void:
@@ -1057,6 +1097,18 @@ func _detail_panel(mon: Dictionary) -> void:
 		if text.strip_edges() != "":
 			mon["name"] = text.strip_edges())
 	box.add_child(edit)
+	var note := LineEdit.new()
+	note.text = mon.get("note", "")
+	note.max_length = NOTE_MAX
+	note.placeholder_text = "Note, such as Fighter"
+	note.text_changed.connect(func(text: String): mon["note"] = text.strip_edges())
+	box.add_child(note)
+	var quick := HBoxContainer.new()
+	box.add_child(quick)
+	for word in ["Fighter", "Runner", ""]:
+		_button(word if word != "" else "No note", func():
+			note.text = word
+			mon["note"] = word, quick).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var grades := []
 	for stat in Data.STATS:
 		grades.append("%s %s %d" % [Data.STAT_SHORT[stat], Data.GRADES[mon["grades"][stat]], int(mon["levels"][stat])])
@@ -1077,6 +1129,46 @@ func _detail_panel(mon: Dictionary) -> void:
 	_button("Close", func():
 		Game.save()
 		_close_modal(), box)
+
+
+func _more_days(n: int) -> String:
+	return "1 more day" if n == 1 else "%d more days" % n
+
+
+func _in_bed() -> Array:
+	return creatures.values().filter(func(c): return c.state == "bed")
+
+
+## Who is asleep and why. Things that cost no actions still work from here.
+func _bed_panel() -> void:
+	var box := _modal("Bed")
+	var sleepers := _in_bed()
+	_label("Monsters go to bed by themselves when they are out of actions or injured. A night's sleep clears Fatigue.", 14, DIM, box)
+	if sleepers.is_empty():
+		_label("Nobody is asleep right now.", 16, null, box)
+	for c: Creature in sleepers:
+		var mon := c.mon
+		var hurt: bool = mon["injured_days"] > 0
+		var row := HBoxContainer.new()
+		box.add_child(row)
+		row.add_child(_portrait(Monsters.look(mon), 64.0, {"sleep": true}))
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(words)
+		_button(mon["name"], _detail_panel.bind(mon), words).custom_minimum_size.y = 36
+		_label("Injured: " + _more_days(mon["injured_days"]) if hurt else "Out of actions", 13, WARN if hurt else DIM, words).custom_minimum_size.x = 150
+		_button("Feed", func():
+			_toast(Garden.feed(Game.state, mon, Game.rng))
+			Game.save()
+			_bed_panel(), row, mon["fed_today"] or Game.state["food"] <= 0)
+		if not hurt:
+			_button("Fair", _fair_drop.bind(c), row, not Fair.can_play(Game.state, mon))
+			_button("Wake", func():
+				_close_modal()
+				c.get_up(30.0)
+				_select(c)
+				_toast("%s is up for a moment, but still out of actions. It can play the fair, be fused or retire." % mon["name"]), row)
+	_button("Close", _close_modal, box)
 
 
 func _retire_panel(mon: Dictionary) -> void:
@@ -1326,9 +1418,9 @@ func _market_panel() -> void:
 # --- Daily Fair ------------------------------------------------------------
 
 func _fair_drop(c: Creature) -> void:
-	if not Fair.can_play(Game.state):
+	if not Fair.can_play(Game.state, c.mon):
 		c.say("...")
-		_toast("The fair is packed up for today. It opens again tomorrow.")
+		_toast("%s has had its go at the fair today. Each monster gets one a day." % c.mon["name"])
 		return
 	var id := Fair.today(Game.state)
 	if id == "dig":
@@ -1352,14 +1444,14 @@ func _fair_intro(mon: Dictionary, id: String) -> void:
 			_label("%d points wins Silver, %d wins Gold. Speed makes %s run faster (it has %d)." % [Data.CATCH_SILVER, Data.CATCH_GOLD, mon["name"], level], 14, DIM, box)
 		"wobble":
 			_label("%s balances an egg on its head. Hold and drag toward the side the egg is tipping to shuffle back under it." % mon["name"], 15, null, box)
-			_label("Gusts knock it about, and each egg gets wobblier the longer it stays up. You get %d eggs." % Data.WOBBLE_EGGS, 14, null, box)
+			_label("A light breeze nudges it now and then, and each egg gets wobblier the longer it stays up. You get %d eggs." % Data.WOBBLE_EGGS, 14, null, box)
 			_label("%d seconds balanced in total wins Silver, %d wins Gold. Agility calms the wobble (%s has %d)." % [Data.WOBBLE_SILVER, Data.WOBBLE_GOLD, mon["name"], level], 14, DIM, box)
 		"shove":
 			_label("%s shoves a boulder up a ramp for %d seconds. Tap anywhere just as the yellow ring lands on the boulder." % [mon["name"], int(Data.SHOVE_SECONDS)], 15, null, box)
 			_label("The beat keeps speeding up. A tap off the beat slips and loses ground, and the boulder rolls back on its own the whole time.", 14, null, box)
 			_label("Reaching %d metres wins Silver, %d wins Gold. Power makes every shove go further (%s has %d)." % [Data.SHOVE_SILVER, Data.SHOVE_GOLD, mon["name"], level], 14, DIM, box)
 		"hum":
-			_label("%s joins the kazoo choir. Hold anywhere to hum higher and let go to hum lower, keeping its note inside the choir's ribbon." % mon["name"], 15, null, box)
+			_label("%s joins the ocarina choir. Hold anywhere to play higher and let go to play lower, keeping its note inside the choir's ribbon." % mon["name"], 15, null, box)
 			_label("In tune, it scores and catches its breath. Off-key, it loses breath, and the song keeps getting faster. It ends when the breath runs out.", 14, null, box)
 			_label("%d seconds in tune wins Silver, %d wins Gold. Stamina gives more breath (%s has %d)." % [Data.HUM_SILVER, Data.HUM_GOLD, mon["name"], level], 14, DIM, box)
 	_button("Play", _start_fair_game.bind(mon, id), box)
@@ -1369,8 +1461,7 @@ func _fair_intro(mon: Dictionary, id: String) -> void:
 ## Starts one of the action games; each reports (tier, summary) when done.
 func _start_fair_game(mon: Dictionary, id: String) -> Control:
 	_close_modal()
-	# The day's play is spent when the game starts, so quitting can't reroll it.
-	Game.state["fair_day"] = Game.state["day"]
+	Fair.start(Game.state, mon)
 	Game.save()
 	var game: Control
 	match id:
@@ -1444,8 +1535,8 @@ func _dig(mon: Dictionary, game: Dictionary, cell: int) -> void:
 	Sfx.play("dig")
 	Sfx.play("trinket" if game["cells"][cell] else "dud")
 	var s: Dictionary = Game.state
-	# The day's play is spent on the first dig, so quitting can't reroll the board.
-	s["fair_day"] = s["day"]
+	# Its go is spent on the first dig, so quitting can't reroll the board.
+	Fair.start(s, mon)
 	var reward := {}
 	if Fair.digs_left(game) == 0:
 		reward = Fair.finish(s, mon, Fair.result(game), Data.FAIR_GAMES["dig"]["stat"], Game.rng)
@@ -1633,9 +1724,11 @@ func _smoke() -> void:
 	_close_modal()
 	while Fair.today(s) != "dig":
 		Garden.end_day(s, Game.rng)
+	while first.state == "bed":  # it slept off its cup
+		await get_tree().process_frame
 	_drag(first, prop_pos["tent"] + Vector2(0, -22))
 	_release(pointer)
-	assert(modal != null and Fair.can_play(s))
+	assert(modal != null and Fair.can_play(s, first.mon))
 	await _shot("21_fair")
 	var grid: Control = modal.find_children("", "Painter", true, false)[1]
 	for cell in [4, 0, 8]:
@@ -1646,7 +1739,8 @@ func _smoke() -> void:
 		grid.gui_input.emit(click)
 		grid = modal.find_children("", "Painter", true, false)[1]
 		await _shot("22_fair_dig_%d" % cell, 0.3)
-	assert(not Fair.can_play(s))
+	# One go each: this one is done for today, and the others are not.
+	assert(not Fair.can_play(s, first.mon) and Fair.can_play(s, others[0].mon))
 	modal.find_children("", "Button", true, false)[0].pressed.emit()
 	_drag(first, prop_pos["tent"] + Vector2(0, -22))
 	_release(pointer)
@@ -1654,7 +1748,7 @@ func _smoke() -> void:
 	Garden.end_day(s, Game.rng)
 	var shot_no := 23
 	for id in ["catch", "wobble", "shove", "hum"]:
-		while Fair.today(s) != id or not Fair.can_play(s):
+		while Fair.today(s) != id or not Fair.can_play(s, first.mon):
 			Garden.end_day(s, Game.rng)
 		_drag(first, prop_pos["tent"] + Vector2(0, -22))
 		_release(pointer)
@@ -1662,7 +1756,7 @@ func _smoke() -> void:
 		modal.find_children("", "Button", true, false)[0].pressed.emit()
 		var fair_game = get_children().filter(func(n): return n is CatchGame or n is WobbleGame or n is ShoveGame or n is HumGame)[0]
 		fair_game.auto = true
-		assert(not Fair.can_play(s))
+		assert(not Fair.can_play(s, first.mon))
 		Engine.time_scale = 4.0
 		await _shot("%d_%s" % [shot_no + 1, id], 12.0)
 		while not fair_game.over:
@@ -1681,10 +1775,59 @@ func _smoke() -> void:
 	await _shot("39_fusion")
 	modal.find_children("", "Button", true, false)[2].pressed.emit()
 	await _shot("40_fused", 0.6)
+	await _smoke_bed()
 	await _smoke_themes()
 	assert(Game.load_game())
 	print("smoke: OK")
 	get_tree().quit()
+
+
+## Tired and injured monsters go to bed, stay there, and get up on their own.
+func _smoke_bed() -> void:
+	var s: Dictionary = Game.state
+	_close_modal()
+	for family in Data.FAMILIES.keys() + Data.FAMILIES.keys():
+		Game.hatch(Monsters.new_egg("smoke", family))
+	_sync()
+	for mon in Game.active():
+		mon["ap"] = 0
+	var pair: Array = creatures.values().filter(func(c): return c.mon["status"] == "active").slice(-2)
+	var tired: Creature = pair[0]
+	var hurt: Creature = pair[1]
+	hurt.mon["injured_days"] = Data.INJURY_DAYS
+	hurt.mon["note"] = "Fighter, saving for Silver"
+	_select(hurt)
+	# Injured monsters can't be dragged anywhere.
+	hurt.position = Vector2(FIELD.get_center().x, FIELD.end.y + 4.0)  # in front of the crowd
+	_drag(hurt, prop_pos["tent"] + Vector2(0, -22))
+	assert(not dragging and hurt.state != "held")
+	_release(pointer)
+	Engine.time_scale = 4.0
+	while _in_bed().size() < Game.active().size():
+		await get_tree().process_frame
+	Engine.time_scale = 1.0
+	assert(not tired.visible and _creature_at(tired.position) == null)
+	await _shot("49_in_bed")
+	_tap_prop("bed")
+	await _shot("50_bed_panel")
+	assert(Fair.can_play(s, tired.mon) and not Fair.can_play(s, hurt.mon))
+	modal.find_children("", "Button", true, false).filter(func(b): return b.text == "Wake")[-1].pressed.emit()
+	assert(tired.visible and tired.state == "idle" and modal == null)
+	await _shot("51_woken", 1.0)
+	_detail_panel(hurt.mon)
+	await _shot("52_note")
+	_close_modal()
+	# The tired one is up after one night, the injured one after three.
+	for night_no in Data.INJURY_DAYS:
+		assert(hurt.state == "bed")
+		Garden.end_day(s, Game.rng)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert(_in_bed().all(func(c): return c == hurt))
+	assert(hurt.state != "bed" and hurt.visible)
+	_drag(tired, prop_pos["bed"] + Vector2(0, -22))
+	_release(pointer)
+	assert(tired.state != "bed" and tired.mon["ap"] == Data.AP_PER_DAY)
 
 
 ## The slider resizes the game when let go, and nothing leaves the screen.

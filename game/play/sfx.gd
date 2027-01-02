@@ -1,7 +1,7 @@
 extends Node
 ## Autoload "Sfx": every sound in the greybox, synthesised at startup so the
 ## project still ships no assets. One-shots go through a small pool of players;
-## the two kazoo voices are loops whose pitch is steered every frame.
+## the ocarina and its choir are loops whose pitch is steered every frame.
 ## It also owns the mute button, which sits in the top right corner over every
 ## screen and is remembered between runs.
 
@@ -13,6 +13,7 @@ var sounds := {}
 var pool: Array = []
 var next := 0
 var loops := {}
+var loudness := {}  # loop name: how loud it is now, so changes glide
 var muted := false
 var mute_btn: Button
 
@@ -43,8 +44,8 @@ func _ready() -> void:
 		"gold_result": _make([[523, 523, 0.1], [659, 659, 0.1], [784, 784, 0.1], [1047, 1047, 0.14], [784, 784, 0.08], [1047, 1047, 0.4]], "square", 0.3),
 	}
 	# Loops hold a whole number of cycles so they repeat without a click.
-	_loop("kazoo", "kazoo", 0.5)
-	_loop("choir", "sine", 0.16)
+	_loop("ocarina", "ocarina", 0.24)
+	_loop("choir", "sine", 0.12)
 	_add_mute_button()
 
 
@@ -111,12 +112,14 @@ func result(tier: int) -> void:
 	play(["bronze", "silver", "gold_result"][tier])
 
 
-## Starts or steers a looping voice ("kazoo" or "choir"). note is 0 low .. 1
-## high and spans an octave and a half.
+## Starts or steers a looping voice ("ocarina" or "choir"). note is 0 low .. 1
+## high and spans an octave and a half. The ocarina gets a gentle vibrato.
 func hum(voice: String, note: float, loud := 1.0) -> void:
 	var p: AudioStreamPlayer = loops[voice]
-	p.pitch_scale = pow(2.0, clampf(note, 0.0, 1.0) * 1.5)
-	p.volume_db = linear_to_db(clampf(loud, 0.001, 1.0))
+	var vibrato := 0.006 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 5.0) if voice == "ocarina" else 0.0
+	p.pitch_scale = pow(2.0, clampf(note, 0.0, 1.0) * 1.5) * (1.0 + vibrato)
+	loudness[voice] = move_toward(loudness.get(voice, 0.0), loud, get_process_delta_time() * 6.0)
+	p.volume_db = linear_to_db(clampf(loudness[voice], 0.001, 1.0))
 	if not p.playing:
 		p.play()
 
@@ -124,6 +127,7 @@ func hum(voice: String, note: float, loud := 1.0) -> void:
 func hush() -> void:
 	for voice in loops:
 		loops[voice].stop()
+	loudness.clear()
 
 
 func _wave(shape: String, phase: float) -> float:
@@ -133,9 +137,9 @@ func _wave(shape: String, phase: float) -> float:
 			return 1.0 if x < 0.5 else -1.0
 		"saw":
 			return 2.0 * x - 1.0
-		"kazoo":
-			# A nasal buzz: a narrow pulse plus a bit of saw.
-			return (0.7 if x < 0.22 else -0.25) + 0.3 * (2.0 * x - 1.0)
+		"ocarina":
+			# Round and mellow: nearly a pure tone, with a little warmth on top.
+			return 0.84 * sin(x * TAU) + 0.12 * sin(2.0 * x * TAU) + 0.04 * sin(3.0 * x * TAU)
 	return sin(x * TAU)
 
 

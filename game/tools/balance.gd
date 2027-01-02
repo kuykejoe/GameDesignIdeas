@@ -81,6 +81,7 @@ func _fair_report() -> void:
 				var tier := _dig_once(wits, careful, all_boards, rng)
 				tiers[tier] += 1
 				state["eggs"].clear()
+				state["day"] += 1
 				var kind: String = Fair.finish(state, {"name": "Bot", "levels": {"wits": wits}}, tier, "wits", rng)["kind"]
 				eggs += int(kind.ends_with("egg"))
 				sparks += int(kind == "spark")
@@ -136,7 +137,7 @@ func _shove_report() -> void:
 
 
 func _hum_report() -> void:
-	print("== Daily Fair: Kazoo Choir results over 400 plays (Silver %d, Gold %d seconds in tune) ==" % [Data.HUM_SILVER, Data.HUM_GOLD])
+	print("== Daily Fair: Ocarina Choir results over 400 plays (Silver %d, Gold %d seconds in tune) ==" % [Data.HUM_SILVER, Data.HUM_GOLD])
 	print("player   stamina   bronze   silver   gold   avg in tune   avg length")
 	for bot in [["perfect", 0.0, 0.0], ["decent", 0.15, 0.06], ["sloppy", 0.3, 0.14]]:
 		for stamina in [0.0, 50.0, 99.0]:
@@ -182,7 +183,7 @@ func _edge_report() -> void:
 	print("")
 
 
-## Bot: trains the event's key stats, rests when tired, enters a cup once the
+## Bot: trains the event's key stats, plays instead when tired, enters a cup once the
 ## estimate reaches the threshold or it is running out of Prime, always advances.
 func _career(threshold: float, rng: RandomNumberGenerator) -> Dictionary:
 	var state := Monsters.new_state()
@@ -216,9 +217,7 @@ func _career(threshold: float, rng: RandomNumberGenerator) -> Dictionary:
 					else:
 						Career.heat_lost(state, mon, rng)
 		while Garden.can_act(mon):
-			if mon["fatigue"] >= 60:
-				Garden.rest(state, mon)
-			elif mon["mood"] < 2 or mon["bond"] < 50.0 and turn % 4 == 0:
+			if mon["fatigue"] >= 60 or mon["mood"] < 2 or mon["bond"] < 50.0 and turn % 4 == 0:
 				Garden.play(state, mon)
 			else:
 				# Train whichever key stat is lowest.

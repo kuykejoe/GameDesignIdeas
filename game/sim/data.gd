@@ -88,7 +88,7 @@ const DRILLS := {
 const TRAIN_MAIN := 1.3  # TUNE: levels per drill at grade C, Content mood, no fatigue
 const TRAIN_SIDE := 0.65
 const TRAIN_FATIGUE := 18
-const REST_FATIGUE := 50
+const NIGHT_FATIGUE := 40  # TUNE: cleared by a night in bed
 const INJURY_FATIGUE := 80
 const INJURY_CHANCE := 0.2
 const INJURY_DAYS := 3
@@ -122,7 +122,7 @@ const PRICES := {"food": 20, "egg": 150, "jelly": 60}
 const FOOD_PER_BUY := 3
 const JELLY_BONUS := 1.1
 
-# Daily Fair (one minigame play per Garden Day). All TUNE: not in the GDD.
+# Daily Fair (one minigame play per monster per Garden Day). All TUNE: not in the GDD.
 # The fair runs one game a day, in this order. "stat" is the one that helps
 # in the game and the one a Spark raises.
 const FAIR_GAMES := {
@@ -130,7 +130,7 @@ const FAIR_GAMES := {
 	"catch": {"name": "Jelly Catch", "stat": "speed"},
 	"wobble": {"name": "Egg Wobble", "stat": "agility"},
 	"shove": {"name": "Boulder Shove", "stat": "power"},
-	"hum": {"name": "Kazoo Choir", "stat": "stamina"},
+	"hum": {"name": "Ocarina Choir", "stat": "stamina"},
 }
 const FAIR_RESULTS := ["Bronze", "Silver", "Gold"]
 # Reward odds per result: [Bronze, Silver, Gold], each column sums to 100.
@@ -146,7 +146,7 @@ const FAIR_ODDS := {
 }
 const FAIR_COINS := [10, 25, 50]
 const FAIR_FOOD := [2, 3, 5]
-const FAIR_PITY := 10  # plays without an egg before a mystery egg is guaranteed
+const FAIR_PITY := 10  # fair days without an egg before a mystery egg is guaranteed
 const PEP_BONUS := 1.1
 const PEP_DAYS := 3
 const SPARK_CAP := 5  # permanent +1s per monster, for life
@@ -167,13 +167,16 @@ const CATCH_RUN_BASE := 0.42
 const CATCH_RUN_BONUS := 0.7
 
 # Egg Wobble: total seconds balanced across WOBBLE_EGGS eggs for Silver and
-# Gold. The ramps are how fast an egg gets harder per second it stays up;
+# Gold. The ramps are how fast an egg gets harder per second it stays up.
+# Gusts only nudge the egg; its own tipping is the real challenge.
 # WOBBLE_CALM is how much 99 Agility calms the wobble.
 const WOBBLE_EGGS := 3
 const WOBBLE_SILVER := 15
 const WOBBLE_GOLD := 32
 const WOBBLE_TIP_RAMP := 0.9
-const WOBBLE_GUST_RAMP := 0.3
+const WOBBLE_GUST := 0.2  # how hard a gust hits a fresh egg
+const WOBBLE_GUST_RAMP := 0.05
+const WOBBLE_GUST_EVERY := [2.0, 3.5]  # seconds between gusts
 const WOBBLE_CALM := 0.25
 
 # Boulder Shove: metres up the ramp needed for Silver and Gold. SHOVE_BASE is
@@ -189,7 +192,7 @@ const SHOVE_ROLL := 0.3
 const SHOVE_STEEP := 0.05
 const SHOVE_SLIP := 0.8
 
-# Kazoo Choir: seconds in tune needed for Silver and Gold. HUM_BREATH is the
+# Ocarina Choir: seconds in tune needed for Silver and Gold. HUM_BREATH is the
 # seconds of off-key breath at 0 Stamina and HUM_BONUS what 99 Stamina adds;
 # breath refills at HUM_REFILL per second in tune. HUM_RAMP is how fast the
 # song speeds up.

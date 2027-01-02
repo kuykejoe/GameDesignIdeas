@@ -6,6 +6,11 @@ static func can_act(mon: Dictionary, cost := 1) -> bool:
 	return mon["status"] == "active" and mon["ap"] >= cost and mon["injured_days"] == 0
 
 
+## Out of actions or injured: it sleeps until that changes.
+static func needs_bed(mon: Dictionary) -> bool:
+	return mon["status"] == "active" and (mon["ap"] <= 0 or mon["injured_days"] > 0)
+
+
 static func mood_mult(mon: Dictionary) -> float:
 	return 0.8 + 0.1 * float(mon["mood"])
 
@@ -79,15 +84,6 @@ static func play(_state: Dictionary, mon: Dictionary) -> String:
 	return "You play with %s. Bond and mood up." % mon["name"]
 
 
-static func rest(_state: Dictionary, mon: Dictionary) -> String:
-	if mon["status"] != "active" or mon["ap"] < 1:
-		return "%s has no action points left." % mon["name"]
-	mon["ap"] -= 1
-	var amount := 100 if mon["temperament"] == "lazy" else Data.REST_FATIGUE
-	mon["fatigue"] = maxi(0, mon["fatigue"] - amount)
-	return "%s naps in the sun. Fatigue down." % mon["name"]
-
-
 static func forage(state: Dictionary, mon: Dictionary, rng: RandomNumberGenerator) -> String:
 	if not can_act(mon):
 		return "%s can't forage right now." % mon["name"]
@@ -117,7 +113,8 @@ static func end_day(state: Dictionary, rng: RandomNumberGenerator) -> Array:
 			mon["pep"]["days"] -= 1
 			if mon["pep"]["days"] <= 0:
 				mon.erase("pep")
-		mon["fatigue"] = maxi(0, mon["fatigue"] - 15)
+		var slept := Data.NIGHT_FATIGUE * (1.5 if mon["temperament"] == "lazy" else 1.0)
+		mon["fatigue"] = maxi(0, mon["fatigue"] - int(slept))
 		if mon["injured_days"] > 0:
 			mon["injured_days"] -= 1
 			if mon["injured_days"] == 0:

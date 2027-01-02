@@ -116,7 +116,7 @@ The garden is the safe space. Nothing dies here and nothing decays while the pla
 | Train (toy or drill) | 1 AP | Stat XP in one or two stats; adds Fatigue |
 | Feed | 0 AP, 1 food | Small stat XP plus appearance Essence; raises Mood |
 | Play / pet | 1 AP | Raises Bond and Mood; lowers Fatigue a little |
-| Rest | 1 AP | Clears most Fatigue |
+| Sleep | none | A monster that is out of AP or injured goes to bed by itself. A night clears most Fatigue |
 | Spar (exhibition) | 1 AP | Safe practice match; shows estimated odds against a reference opponent |
 | Forage | 1 AP | Finds food, Essences, sometimes an egg |
 

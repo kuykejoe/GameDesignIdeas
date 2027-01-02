@@ -1,6 +1,7 @@
 class_name Fair
 extends RefCounted
-## The Daily Fair: one minigame play per Garden Day, paid out from a reward table.
+## The Daily Fair: each monster gets one minigame play per Garden Day, paid out
+## from a reward table. Playing costs no actions, but an injured monster stays in bed.
 ## Heap Dig is the first game. Nine mounds hide DIG_TRINKETS trinkets; you get
 ## DIG_DIGS digs. A dud shows how many trinkets touch it, so later digs can be
 ## reasoned out. Wits gives a chance to sniff out one mound before you start.
@@ -8,8 +9,23 @@ extends RefCounted
 const SIDE := 3
 
 
-static func can_play(state: Dictionary) -> bool:
-	return state.get("fair_day", 0) != state["day"]
+static func can_play(state: Dictionary, mon: Dictionary) -> bool:
+	return mon["status"] == "active" and mon["injured_days"] == 0 and not has_played(state, mon)
+
+
+static func has_played(state: Dictionary, mon: Dictionary) -> bool:
+	return mon.get("fair_day", 0) == state["day"]
+
+
+## The monsters that still have today's go left.
+static func waiting(state: Dictionary) -> Array:
+	return state["monsters"].filter(func(m): return can_play(state, m))
+
+
+## Spends the monster's go for today. Called as its game starts, so quitting
+## can't reroll it.
+static func start(state: Dictionary, mon: Dictionary) -> void:
+	mon["fair_day"] = state["day"]
 
 
 ## Today's game id: a key of Data.FAIR_GAMES.
@@ -77,12 +93,14 @@ static func roll_kind(tier: int, rng: RandomNumberGenerator) -> String:
 	return kinds[Monsters.weighted(weights, rng)]
 
 
-## Ends today's play: marks the day used, rolls a reward and applies it.
+## Ends a play: marks the monster's go as used, rolls a reward and applies it.
 ## `stat` is the game's stat (Spark raises it). Returns {tier, kind, text}.
 static func finish(state: Dictionary, mon: Dictionary, tier: int, stat: String, rng: RandomNumberGenerator) -> Dictionary:
-	state["fair_day"] = state["day"]
+	start(state, mon)
 	var kind := roll_kind(tier, rng)
-	var dry: int = state.get("fair_dry", 0) + 1
+	# The egg guarantee counts days, not plays, so a full garden doesn't rush it.
+	var dry: int = state.get("fair_dry", 0) + int(state.get("fair_dry_day", 0) != state["day"])
+	state["fair_dry_day"] = state["day"]
 	if dry >= Data.FAIR_PITY and not kind.ends_with("egg"):
 		kind = "mystery_egg"
 	if kind == "spark" and mon.get("sparks", 0) >= Data.SPARK_CAP:

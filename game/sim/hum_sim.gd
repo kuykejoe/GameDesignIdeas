@@ -1,6 +1,6 @@
 class_name HumSim
 extends RefCounted
-## Kazoo Choir (Daily Fair). The choir's note drifts up and down; the monster's
+## Ocarina Choir (Daily Fair). The choir's note drifts up and down; the monster's
 ## own note rises while you hold and falls when you let go. Staying in tune
 ## scores and slowly refills its breath; being off-key drains it, and the song
 ## keeps speeding up until nobody could follow. The round ends when the breath
